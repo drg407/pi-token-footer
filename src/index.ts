@@ -1,0 +1,206 @@
+/**
+ * pi-token-footer — plain-language two-line token/cost/time footer for pi.
+ *
+ *   last  ↑1,234 ↓812 ⏱3.2s ⚡660 tok/s $0.0021
+ *   total ↑16,102 ↓373 ⏱14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
+ *
+ * What the numbers mean:
+ * - last  : the most recent response only (tokens, cost, how long it took, speed).
+ * - total : session cumulative (all responses, including compaction/branch-summary
+ *           and tool-reported usage — same accounting as pi's built-in footer).
+ * - ↑ in  : prompt tokens sent to the model (fresh input + cache-read + cache-write).
+ * - ↓ out : tokens the model generated (includes reasoning tokens).
+ * - $     : pi's own per-request cost (model-catalog pricing). "(sub)" marks an
+ *           OAuth subscription provider (e.g. Claude Pro/Max, Codex via ChatGPT
+ *           Plus/Pro) — the figure is a catalog-price estimate, not your bill.
+ * - ⏱     : elapsed (last: response duration; total: since session start).
+ * - ⚡     : (in + out) ÷ elapsed — throughput, not live stream speed.
+ *
+ * /token-footer toggles this footer; the built-in footer is restored when off.
+ * If a glyph shows as a box in your terminal font, change it in GLYPHS below.
+ */
+
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { Usage } from "@earendil-works/pi-ai";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+
+/** Display glyphs. Swap any of these if your terminal font lacks them. */
+const GLYPHS = {
+	in: "↑",
+	out: "↓",
+	time: "⏱",
+	rate: "⚡",
+} as const;
+
+type SessionEntryLike = {
+	type: string;
+	/** Unix ms as a number on message entries; some entry types carry it as a string. */
+	timestamp: number | string;
+	message?: { role: string; usage?: Usage };
+	usage?: Usage;
+};
+
+const tsMs = (v: number | string): number | undefined => {
+	// Entry timestamps are ISO strings; some embedded messages use Unix ms numbers.
+	const n = typeof v === "number" ? v : Date.parse(v);
+	return Number.isFinite(n) ? n : undefined;
+};
+
+const USAGE_KEYS = ["input", "output", "cacheRead", "cacheWrite"] as const;
+
+/** All prompt tokens sent to the model (fresh input + cached portions). */
+const inOf = (usage: Usage): number => (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
+/** Tokens the model generated (reasoning tokens are a subset of output). */
+const outOf = (usage: Usage): number => usage.output ?? 0;
+const costOf = (usage: Usage): number => usage.cost?.total ?? 0;
+
+const fmtInt = (n: number): string => Math.round(n).toLocaleString("en-US");
+
+const fmtElapsed = (ms: number): string => {
+	const s = ms / 1000;
+	if (s < 10) return `${s.toFixed(1)}s`;
+	if (s < 60) return `${Math.floor(s)}s`;
+	const m = Math.floor(s / 60);
+	if (m < 60) return `${m}m ${Math.floor(s % 60)}s`;
+	const h = Math.floor(m / 60);
+	return `${h}h ${m % 60}m`;
+};
+
+const fmtCost = (cost: number): string => `$${cost === 0 ? "0.000" : cost.toFixed(cost < 0.01 ? 4 : 3)}`;
+const fmtRate = (rate: number): string => (rate >= 100 ? `${fmtInt(rate)} tok/s` : `${rate.toFixed(1)} tok/s`);
+
+export default function (pi: ExtensionAPI) {
+	let enabled = true;
+	let requestRender: (() => void) | undefined;
+
+	type Stats = { tokensIn: number; tokensOut: number; cost: number; firstTs: number | undefined };
+
+	const computeTotals = (ctx: ExtensionContext): Stats => {
+		let tokensIn = 0;
+		let tokensOut = 0;
+		let cost = 0;
+		let firstTs: number | undefined;
+		for (const entry of ctx.sessionManager.getEntries() as SessionEntryLike[]) {
+			if (firstTs === undefined) firstTs = tsMs(entry.timestamp);
+			if (entry.type === "message" && entry.message) {
+				const usage = entry.message.usage;
+				if (usage && (entry.message.role === "assistant" || entry.message.role === "toolResult")) {
+					tokensIn += inOf(usage);
+					tokensOut += outOf(usage);
+					cost += costOf(usage);
+				}
+			} else if ((entry.type === "branch_summary" || entry.type === "compaction") && entry.usage) {
+				tokensIn += inOf(entry.usage);
+				tokensOut += outOf(entry.usage);
+				cost += costOf(entry.usage);
+			}
+		}
+		return { tokensIn, tokensOut, cost, firstTs };
+	};
+
+	/** The last assistant response and how long it took (ms), or undefined. */
+	const lastResponse = (ctx: ExtensionContext): { usage: Usage; durationMs: number } | undefined => {
+		const entries = ctx.sessionManager.getEntries() as SessionEntryLike[];
+		let lastIdx = -1;
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const e = entries[i];
+			if (e.type === "message" && e.message?.role === "assistant" && e.message.usage) {
+				lastIdx = i;
+				break;
+			}
+		}
+		if (lastIdx === -1) return undefined;
+		const last = entries[lastIdx]!;
+		const prev = lastIdx > 0 ? entries[lastIdx - 1] : undefined;
+		const lastTs = tsMs(last.timestamp);
+		const prevTs = prev ? tsMs(prev.timestamp) : undefined;
+		const durationMs = lastTs !== undefined && prevTs !== undefined ? Math.max(0, lastTs - prevTs) : 0;
+		return { usage: last.message!.usage!, durationMs };
+	};
+
+	const isSubscription = (ctx: ExtensionContext): boolean => {
+		const model = ctx.model;
+		if (!model) return false;
+		return (
+			ctx.modelRegistry.isUsingOAuth(model) &&
+			ctx.modelRegistry.getProvider(model.provider)?.auth?.oauth?.isSubscription === true
+		);
+	};
+
+	const lastLine = (ctx: ExtensionContext): string => {
+		const last = lastResponse(ctx);
+		if (!last) return "last  –";
+		const parts = [`↑${fmtInt(inOf(last.usage))}`, `↓${fmtInt(outOf(last.usage))}`];
+		if (last.durationMs >= 1000) {
+			parts.push(`${GLYPHS.time}${fmtElapsed(last.durationMs)}`);
+			const rate = ((inOf(last.usage) + outOf(last.usage)) / last.durationMs) * 1000;
+			parts.push(`${GLYPHS.rate}${fmtRate(rate)}`);
+		}
+		const cost = costOf(last.usage);
+		if (cost > 0 || isSubscription(ctx)) parts.push(fmtCost(cost));
+		return `last  ${parts.join(" ")}`;
+	};
+
+	const totalLine = (ctx: ExtensionContext): string => {
+		const { tokensIn, tokensOut, cost, firstTs } = computeTotals(ctx);
+		const parts = [`↑${fmtInt(tokensIn)}`, `↓${fmtInt(tokensOut)}`];
+		const sub = isSubscription(ctx);
+		if (cost > 0 || sub) parts.push(`${fmtCost(cost)}${sub ? " (sub)" : ""}`);
+		const elapsedMs = firstTs !== undefined ? Math.max(0, Date.now() - firstTs) : 0;
+		if (elapsedMs >= 1000) {
+			parts.push(`${GLYPHS.time}${fmtElapsed(elapsedMs)}`);
+			if (tokensIn + tokensOut > 0) parts.push(`${GLYPHS.rate}${fmtRate(((tokensIn + tokensOut) / elapsedMs) * 1000)}`);
+		}
+		return `total ${parts.join(" ")}`;
+	};
+
+	const install = (ctx: ExtensionContext) => {
+		ctx.ui.setFooter((tui, theme, footerData) => {
+			requestRender = () => tui.requestRender();
+			const unsub = footerData.onBranchChange(() => tui.requestRender());
+			return {
+				dispose: unsub,
+				invalidate() {},
+				render(width: number): string[] {
+					const home = process.env.HOME ?? process.env.USERPROFILE;
+					let left = ctx.sessionManager.getCwd();
+					if (home) left = left.replace(home, "~");
+					const branch = footerData.getGitBranch();
+					if (branch) left += ` (${branch})`;
+					const sessionName = ctx.sessionManager.getSessionName();
+					if (sessionName) left += ` • ${sessionName}`;
+					if (ctx.model?.id) left += ` ${ctx.model.id}`;
+
+					const l1 = lastLine(ctx);
+					// Bottom line: totals on the left, identity on the right.
+					const totals = theme.fg("dim", totalLine(ctx));
+					const identity = theme.fg("dim", left);
+					const pad = " ".repeat(Math.max(1, width - visibleWidth(totals) - visibleWidth(identity)));
+					return [truncateToWidth(l1, width), truncateToWidth(totals + pad + identity, width)];
+				},
+			};
+		});
+	};
+
+	pi.on("session_start", (_event, ctx) => {
+		if (enabled && ctx.mode === "tui") install(ctx);
+	});
+
+	pi.on("message_end", () => {
+		requestRender?.();
+	});
+
+	pi.registerCommand("token-footer", {
+		description: "Toggle the two-line token/cost/time footer (off restores the built-in footer)",
+		handler: async (_args, ctx) => {
+			enabled = !enabled;
+			if (enabled) {
+				if (ctx.mode === "tui") install(ctx);
+				ctx.ui.notify("Token footer: on", "info");
+			} else {
+				ctx.ui.setFooter(undefined);
+				ctx.ui.notify("Token footer: off (built-in footer restored)", "info");
+			}
+		},
+	});
+}
