@@ -1,7 +1,7 @@
 /**
  * pi-token-footer — plain-language two-line token/cost/time footer for pi.
  *
- *   last  ↑12,894 ctx 6% ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021
+ *   last  ↑12,894 ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021 ctx 6%
  *   total ↑16,102 ↓373 ⏱ 14s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
  *
  * What the numbers mean:
@@ -140,14 +140,6 @@ export default function (pi: ExtensionAPI) {
 		if (!last) return "last  –";
 		const inTok = inOf(last.usage);
 		const parts = [`↑${fmtInt(inTok)}`];
-		// Context fill (handoff timing): last request's prompt tokens vs the model's window.
-		const window = ctx.model?.contextWindow;
-		if (typeof window === "number" && window > 0 && inTok > 0) {
-			// Threshold on the RAW pct: Math.round(0.5) is 1, which would print "1%"
-			// for anything up to 1.49% and make the <1% branch dead code.
-			const pct = (inTok / window) * 100;
-			parts.push(`ctx ${pct < 1 ? "<1%" : `${Math.round(pct)}%`}`);
-		}
 		parts.push(`↓${fmtInt(outOf(last.usage))}`);
 		if (last.durationMs >= 1000) {
 			parts.push(`${GLYPHS.time} ${fmtElapsed(last.durationMs)}`);
@@ -158,6 +150,14 @@ export default function (pi: ExtensionAPI) {
 		}
 		const cost = costOf(last.usage);
 		if (cost > 0 || isSubscription(ctx)) parts.push(fmtCost(cost));
+		// Context fill (handoff timing), last on the line: last request's prompt tokens vs the model's window.
+		const window = ctx.model?.contextWindow;
+		if (typeof window === "number" && window > 0 && inTok > 0) {
+			// Threshold on the RAW pct: Math.round(0.5) is 1, which would print "1%"
+			// for anything up to 1.49% and make the <1% branch dead code.
+			const pct = (inTok / window) * 100;
+			parts.push(`ctx ${pct < 1 ? "<1%" : `${Math.round(pct)}%`}`);
+		}
 		return `last  ${parts.join(" ")}`;
 	};
 

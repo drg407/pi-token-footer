@@ -268,7 +268,7 @@ await check("known context window -> ctx % on last line", () => {
 	];
 	const { setFooterCalls } = makeEnv(entries, { window: 1000 });
 	const [l1] = renderLines(setFooterCalls, 100);
-	assert.strictEqual(l1, "last  ↑650 ctx 65% ↓40 ⏱ 3.2s ⚡12.5 tok/s");
+	assert.strictEqual(l1, "last  ↑650 ↓40 ⏱ 3.2s ⚡12.5 tok/s ctx 65%");
 });
 
 // 14. Zero tokens in with known window -> no ctx segment (zero handled, not dropped).
@@ -292,7 +292,7 @@ await check("tiny fill -> ctx <1%", () => {
 	];
 	const { setFooterCalls } = makeEnv(entries, { window: 1000 });
 	const [l1] = renderLines(setFooterCalls, 100);
-	assert.strictEqual(l1, "last  ↑5 ctx <1% ↓5 $0.010");
+	assert.strictEqual(l1, "last  ↑5 ↓5 $0.010 ctx <1%");
 });
 
 console.log(`\n${passed} checks passed`);
