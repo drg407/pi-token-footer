@@ -57,6 +57,63 @@ The footer is enabled automatically when a TUI session starts.
   pricing. Models without catalog pricing simply show no `$`.
 - Runs only in TUI mode; in print/rpc modes it is a no-op.
 
+## How it works — where every number comes from
+
+All numbers are computed **at render time** from the session's own entries
+(`ctx.sessionManager.getEntries()`) — the same data pi's built-in footer reads.
+No state is kept between renders, and nothing is sent anywhere.
+
+**Render lifecycle.** On `session_start` (TUI mode only) the footer is installed
+via `ctx.ui.setFooter`; on every `message_end` a re-render is requested. The TUI
+calls the footer's `render(width)` on each draw, so the numbers are *as of the
+last draw*: during a long tool-call turn they update with each tool result, and
+the total-line clock is frozen at the last draw instant (it is not a live ticker).
+`/token-footer` toggles; off restores the built-in footer.
+
+### The `last` line
+
+The footer finds the newest `message` entry with role `assistant` that carries
+`usage`; every field on the line comes from that single entry:
+
+| Field | Computed as | Shown when |
+|-------|-------------|------------|
+| `↑N` | `usage.input + usage.cacheRead + usage.cacheWrite` — every prompt token pi sent for that request, whether fresh or served from cache | always |
+| `ctx N%` | `↑ ÷ model.contextWindow × 100`, rounded; prints `<1%` while the raw value is below 1 | the model has a known context window and `↑ > 0` |
+| `↓N` | `usage.output` — tokens generated, reasoning tokens included | always |
+| `⏱` | this entry's timestamp minus the **immediately preceding entry's** timestamp (any entry type). In a tool-call turn the preceding entry is the tool result, so this is the API call's think + generate window | duration ≥ 1 s |
+| `⚡` | `↓ ÷ ⏱` — output tokens only; input is prompt/cache, not generated | same as `⏱` |
+| `$` | `usage.cost.total` — pi's own per-request cost from model-catalog pricing, never estimated by this extension | cost > 0, or the provider is a subscription |
+
+Entry timestamps in the session file are ISO strings (some embedded messages
+carry Unix-ms numbers); both forms are handled.
+
+Formatting: elapsed prints `3.2s` under 10 s, `45s` under a minute, `8m 40s`
+under an hour, `1h 4m` beyond. Rate prints one decimal below 100 (`40.9`) and an
+integer at/above (`254`). Cost prints 4 decimals under $0.01, otherwise 3.
+
+### The `total` line
+
+Summed over **all** session entries, mirroring pi's built-in accounting:
+
+- `message` entries with role `assistant` **or** `toolResult` that carry usage,
+  plus
+- `branch_summary` and `compaction` entries, which carry their own `usage` for
+  the summarization request.
+
+`↑` and `↓` are those sums; `$` is the sum of per-request `cost.total`, with
+`(sub)` appended when the current model uses OAuth and the provider is marked
+`isSubscription` (the figure stays a catalog estimate, not a bill). `⏱` is the
+session age — `now − first entry's timestamp` — shown from 1 s up, with the same
+formatting as the `last` line. There is deliberately no rate on this line:
+(in+out)÷age is not a speed — most of "in" is re-sent prompt (never generated)
+and the age includes your reading time.
+
+### The identity (right side of `total`)
+
+`~/cwd` (with `$HOME` abbreviated) plus, when present: `(git branch)`,
+`• session name`, and `model id`. Both lines are truncated to terminal width by
+the TUI, with the identity right-aligned.
+
 ## Customizing the glyphs
 
 Some terminal fonts render `⏱` or `⚡` as boxes. If yours does, edit the `GLYPHS`
