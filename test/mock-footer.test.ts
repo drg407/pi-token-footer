@@ -116,9 +116,9 @@ await check("single response -> exact last line, total accumulates", () => {
 	const { setFooterCalls } = makeEnv(entries);
 	const [l1, l2] = renderLines(setFooterCalls, 100);
 	// rate = (650+40)/3.2s = 215.6 -> "216 tok/s"
-	assert.strictEqual(l1, "last  ↑650 ↓40 ⏱3.2s ⚡216 tok/s $0.0039");
+	assert.strictEqual(l1, "last  ↑650 ↓40 ⏱ 3.2s ⚡216 tok/s $0.0039");
 	assert.ok(l2.startsWith("total ↑650 ↓40 $0.0039 ⏱"), `got: ${l2}`);
-	assert.ok(/⏱(9|10)m\b/.test(l2), `session age ~10m: ${l2}`);
+	assert.ok(/⏱ (9|10)m\b/.test(l2), `session age ~10m: ${l2}`);
 	assert.ok(l2.includes("⚡"), "session rate shown");
 });
 

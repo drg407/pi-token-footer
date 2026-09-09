@@ -3,8 +3,8 @@
 A plain-language, two-line token/cost/time footer for the [pi coding agent](https://pi.dev).
 
 ```
-last  ↑1,234 ↓812 ⏱3.2s ⚡660 tok/s $0.0021
-total ↑16,102 ↓373 ⏱14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
+last  ↑1,234 ↓812 ⏱ 3.2s ⚡660 tok/s $0.0021
+total ↑16,102 ↓373 ⏱ 14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
 ```
 
 pi's built-in footer shows `↑12k ↓1.3k R21k CH87.7% 5.2%/262k (auto)` — cryptic.

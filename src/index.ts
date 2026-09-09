@@ -1,8 +1,8 @@
 /**
  * pi-token-footer — plain-language two-line token/cost/time footer for pi.
  *
- *   last  ↑1,234 ↓812 ⏱3.2s ⚡660 tok/s $0.0021
- *   total ↑16,102 ↓373 ⏱14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
+ *   last  ↑1,234 ↓812 ⏱ 3.2s ⚡660 tok/s $0.0021
+ *   total ↑16,102 ↓373 ⏱ 14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
  *
  * What the numbers mean:
  * - last  : the most recent response only (tokens, cost, how long it took, speed).
@@ -132,7 +132,7 @@ export default function (pi: ExtensionAPI) {
 		if (!last) return "last  –";
 		const parts = [`↑${fmtInt(inOf(last.usage))}`, `↓${fmtInt(outOf(last.usage))}`];
 		if (last.durationMs >= 1000) {
-			parts.push(`${GLYPHS.time}${fmtElapsed(last.durationMs)}`);
+			parts.push(`${GLYPHS.time} ${fmtElapsed(last.durationMs)}`);
 			const rate = ((inOf(last.usage) + outOf(last.usage)) / last.durationMs) * 1000;
 			parts.push(`${GLYPHS.rate}${fmtRate(rate)}`);
 		}
@@ -148,7 +148,7 @@ export default function (pi: ExtensionAPI) {
 		if (cost > 0 || sub) parts.push(`${fmtCost(cost)}${sub ? " (sub)" : ""}`);
 		const elapsedMs = firstTs !== undefined ? Math.max(0, Date.now() - firstTs) : 0;
 		if (elapsedMs >= 1000) {
-			parts.push(`${GLYPHS.time}${fmtElapsed(elapsedMs)}`);
+			parts.push(`${GLYPHS.time} ${fmtElapsed(elapsedMs)}`);
 			if (tokensIn + tokensOut > 0) parts.push(`${GLYPHS.rate}${fmtRate(((tokensIn + tokensOut) / elapsedMs) * 1000)}`);
 		}
 		return `total ${parts.join(" ")}`;
