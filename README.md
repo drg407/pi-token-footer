@@ -3,7 +3,7 @@
 A plain-language, two-line token/cost/time footer for the [pi coding agent](https://pi.dev).
 
 ```
-last  ↑1,234 ↓812 ⏱ 3.2s ⚡660 tok/s $0.0021
+last  ↑1,234 ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021
 total ↑16,102 ↓373 ⏱ 14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
 ```
 
