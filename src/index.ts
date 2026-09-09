@@ -1,23 +1,28 @@
 /**
  * pi-token-footer — plain-language two-line token/cost/time footer for pi.
  *
- *   last  ↑1,234 ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021
- *   total ↑16,102 ↓373 ⏱ 14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
+ *   last  ↑12,894 ctx 6% ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021
+ *   total ↑16,102 ↓373 ⏱ 14s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
  *
  * What the numbers mean:
- * - last  : the most recent response only (tokens, cost, how long it took, speed).
+ * - last  : the most recent response only (tokens, context fill, cost, how long it
+ *           took, generation speed).
  * - total : session cumulative (all responses, including compaction/branch-summary
  *           and tool-reported usage — same accounting as pi's built-in footer).
  * - ↑ in  : prompt tokens sent to the model (fresh input + cache-read + cache-write).
+ * - ctx   : last line only — current context fill: the last request's prompt tokens
+ *           as a % of the model's context window. This is the number to watch for
+ *           when to hand off / start a new session. Hidden when the model has no
+ *           known window or there are no prompt tokens yet.
  * - ↓ out : tokens the model generated (includes reasoning tokens).
  * - $     : pi's own per-request cost (model-catalog pricing). "(sub)" marks an
  *           OAuth subscription provider (e.g. Claude Pro/Max, Codex via ChatGPT
  *           Plus/Pro) — the figure is a catalog-price estimate, not your bill.
  * - ⏱     : elapsed (last: response duration; total: since session start).
- * - ⚡     : last: output ÷ response duration (generation speed, how fast the model
- *           produces text, ~30–100 tok/s); total: (in + out) ÷ session age (avg
- *           throughput — inflated by prompt/cache tokens, so don't compare it to the
- *           last line's generation speed).
+ * - ⚡     : last line only: output ÷ response duration (generation speed, how fast
+ *           the model produces text, ~30–100 tok/s). The total line shows no rate —
+ *           an (in+out)÷age figure there is not a speed: most of "in" is re-sent
+ *           prompt (never generated) and the age includes your reading time.
  *
  * /token-footer toggles this footer; the built-in footer is restored when off.
  * If a glyph shows as a box in your terminal font, change it in GLYPHS below.
@@ -133,7 +138,17 @@ export default function (pi: ExtensionAPI) {
 	const lastLine = (ctx: ExtensionContext): string => {
 		const last = lastResponse(ctx);
 		if (!last) return "last  –";
-		const parts = [`↑${fmtInt(inOf(last.usage))}`, `↓${fmtInt(outOf(last.usage))}`];
+		const inTok = inOf(last.usage);
+		const parts = [`↑${fmtInt(inTok)}`];
+		// Context fill (handoff timing): last request's prompt tokens vs the model's window.
+		const window = ctx.model?.contextWindow;
+		if (typeof window === "number" && window > 0 && inTok > 0) {
+			// Threshold on the RAW pct: Math.round(0.5) is 1, which would print "1%"
+			// for anything up to 1.49% and make the <1% branch dead code.
+			const pct = (inTok / window) * 100;
+			parts.push(`ctx ${pct < 1 ? "<1%" : `${Math.round(pct)}%`}`);
+		}
+		parts.push(`↓${fmtInt(outOf(last.usage))}`);
 		if (last.durationMs >= 1000) {
 			parts.push(`${GLYPHS.time} ${fmtElapsed(last.durationMs)}`);
 			// Generation speed: output tokens ÷ response window (not in+out — that counts
@@ -154,7 +169,8 @@ export default function (pi: ExtensionAPI) {
 		const elapsedMs = firstTs !== undefined ? Math.max(0, Date.now() - firstTs) : 0;
 		if (elapsedMs >= 1000) {
 			parts.push(`${GLYPHS.time} ${fmtElapsed(elapsedMs)}`);
-			if (tokensIn + tokensOut > 0) parts.push(`${GLYPHS.rate}${fmtRate(((tokensIn + tokensOut) / elapsedMs) * 1000)}`);
+			// No rate on the total line: (in+out)÷age is not a speed — most of "in" is
+			// re-sent prompt (never generated) and the age includes the user's reading time.
 		}
 		return `total ${parts.join(" ")}`;
 	};

@@ -3,8 +3,8 @@
 A plain-language, two-line token/cost/time footer for the [pi coding agent](https://pi.dev).
 
 ```
-last  ↑1,234 ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021
-total ↑16,102 ↓373 ⏱ 14s ⚡1,165 tok/s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
+last  ↑12,894 ctx 6% ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021
+total ↑16,102 ↓373 ⏱ 14s $0.142 (sub)   ~/pi (main) claude-sonnet-4-5
 ```
 
 pi's built-in footer shows `↑12k ↓1.3k R21k CH87.7% 5.2%/262k (auto)` — cryptic.
@@ -12,14 +12,15 @@ This footer shows the same data (plus per-response detail) in words:
 
 | Symbol | Meaning |
 |--------|---------|
-| `last` | The **most recent response only**: tokens, cost, how long it took, its speed |
+| `last` | The **most recent response only**: tokens, context fill, cost, how long it took, its speed |
 | `total` | **Session cumulative** across all responses (same accounting as pi's built-in footer: includes compaction/branch-summary and tool-reported usage) |
 | `↑` | Tokens **in** — prompt tokens sent to the model (fresh input + cache-read + cache-write) |
+| `ctx` | `last` line only — **current context fill**: the last request's prompt tokens as a % of the model's context window. This is the number to watch for when to hand off / start a new session. Hidden when the model has no known window or there are no prompt tokens yet |
 | `↓` | Tokens **out** — tokens the model generated (includes reasoning tokens) |
 | `$` | Cost in USD, computed by pi from its model-catalog pricing. **Never invented by this extension.** |
 | `(sub)` | The provider is an OAuth subscription (e.g. Claude Pro/Max, Codex via ChatGPT Plus/Pro). The `$` figure is a catalog-price *estimate*, not your bill |
 | `⏱` | Elapsed — response duration on the `last` line, session age on the `total` line |
-| `⚡` | `last`: output ÷ response duration — generation speed (how fast the model produces text, ~30–100 tok/s). `total`: (in + out) ÷ session age — average throughput; inflated by prompt/cache tokens, so don't compare it to the `last` line |
+| `⚡` | `last` line only: output ÷ response duration — generation speed (how fast the model produces text, ~30–100 tok/s). The `total` line shows no rate: (in+out)÷age is not a speed — most of "in" is re-sent prompt (never generated) and the age includes your reading time |
 
 The bottom line also keeps the working directory, git branch, session name, and model
 so replacing the built-in footer loses no information.

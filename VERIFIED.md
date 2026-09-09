@@ -71,6 +71,32 @@ last  –
 total ↑0 ↓0                                  /private/tmp/pi-footer-test qwen-q4
 ```
 
+## 5. Live TUI, seeded session, new footer (ctx % + no total rate) — 2026-09-09
+
+Seeded a fresh session file (same shape as #3; provider `llamacpp` so the model
+restores cleanly — `local-llm` produced a restore warning and fell back). Command from
+the repo root:
+
+```
+{ sleep 14; } | script -q cap6.txt pi -ne -e ./src/index.ts --session ~/.pi/agent/sessions/--private-tmp-pi-footer-test--/1700000000002_seeded2.jsonl
+```
+
+`-ne` disables extension discovery so ONLY the working-tree code runs (the installed
+git clone was still at v0.1.0 — see below). Footer lines after ANSI-strip
+(80-col default terminal; total line tail truncated by width, by design):
+
+```
+last  ↑650 ctx <1% ↓40 ⏱ 3.2s ⚡12.5 tok/s $0.0039
+total ↑650 ↓40 $0.0039
+```
+
+- `ctx <1%`: 650 prompt tokens vs the model's known window (650/window < 1%).
+- `⚡12.5 tok/s` = 40 out ÷ 3.2 s — output-only, exact.
+- `total` line shows **no rate** (removed: (in+out)÷age is not a speed).
+- Same capture without `-ne` (installed clone, v0.1.0) rendered the OLD format:
+  `last  ↑650 ↓40 ⏱3.2s ⚡216 tok/s … / total ↑650 ↓40 $0.0039 ⏱10m 0s ⚡1.1 tok/s` —
+  proof the live footer only changes after **push + pi update of the git install**.
+
 ## Not yet verified (becomes work when the condition holds)
 
 - **`(sub)` marker + `$` on a real subscription provider** — local `qwen-q4` has no

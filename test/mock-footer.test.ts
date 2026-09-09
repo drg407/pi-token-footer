@@ -36,7 +36,7 @@ const T0 = now - 600_000; // session started 10 minutes ago
 // Real session entries carry ISO string timestamps (SessionEntryBase.timestamp: string).
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-function makeEnv(entries: Entry[], opts: { oauth?: boolean; sub?: boolean; model?: boolean } = {}) {
+function makeEnv(entries: Entry[], opts: { oauth?: boolean; sub?: boolean; model?: boolean; window?: number } = {}) {
 	const setFooterCalls: Array<unknown> = [];
 	const commands: Record<string, { handler: (a: string, ctx: unknown) => Promise<void> }> = {};
 	const handlers: Record<string, Array<(e: unknown, ctx: unknown) => void>> = {};
@@ -53,7 +53,7 @@ function makeEnv(entries: Entry[], opts: { oauth?: boolean; sub?: boolean; model
 
 	const ctx = {
 		mode: "tui",
-		model: opts.model === false ? undefined : { id: "test-model", provider: "testprov" },
+		model: opts.model === false ? undefined : { id: "test-model", provider: "testprov", ...(opts.window !== undefined ? { contextWindow: opts.window } : {}) },
 		modelRegistry: {
 			isUsingOAuth: () => opts.oauth ?? false,
 			getProvider: () => (opts.sub ? { auth: { oauth: { isSubscription: true } } } : { auth: {} }),
@@ -119,7 +119,7 @@ await check("single response -> exact last line, total accumulates", () => {
 	assert.strictEqual(l1, "last  ↑650 ↓40 ⏱ 3.2s ⚡12.5 tok/s $0.0039");
 	assert.ok(l2.startsWith("total ↑650 ↓40 $0.0039 ⏱"), `got: ${l2}`);
 	assert.ok(/⏱ (9|10)m\b/.test(l2), `session age ~10m: ${l2}`);
-	assert.ok(l2.includes("⚡"), "session rate shown");
+	assert.ok(!l2.includes("⚡"), `total line shows no rate (removed: (in+out)÷age is not a speed): ${l2}`);
 });
 
 // 3. Assistant entry without usage (hostile: field missing).
@@ -257,6 +257,42 @@ await check("print mode -> no footer installed", () => {
 	};
 	handlers["session_start"]![0]({}, ctx);
 	assert.strictEqual(setFooterCalls.length, 0, "no footer in print mode");
+});
+
+// 13. Known context window -> ctx % on last line (handoff timing).
+await check("known context window -> ctx % on last line", () => {
+	const A = mkUsage({ i: 150, o: 40, cr: 500, cw: 0, cost: 0 }); // in=650
+	const entries: Entry[] = [
+		{ type: "message", timestamp: iso(T0), message: { role: "user" } },
+		{ type: "message", timestamp: iso(T0 + 3200), message: { role: "assistant", usage: A } },
+	];
+	const { setFooterCalls } = makeEnv(entries, { window: 1000 });
+	const [l1] = renderLines(setFooterCalls, 100);
+	assert.strictEqual(l1, "last  ↑650 ctx 65% ↓40 ⏱ 3.2s ⚡12.5 tok/s");
+});
+
+// 14. Zero tokens in with known window -> no ctx segment (zero handled, not dropped).
+await check("zero tokens in + known window -> no ctx segment", () => {
+	const Z = mkUsage({});
+	const entries: Entry[] = [
+		{ type: "message", timestamp: iso(T0), message: { role: "user" } },
+		{ type: "message", timestamp: iso(T0 + 500), message: { role: "assistant", usage: Z } },
+	];
+	const { setFooterCalls } = makeEnv(entries, { window: 1000 });
+	const [l1] = renderLines(setFooterCalls, 100);
+	assert.strictEqual(l1, "last  ↑0 ↓0");
+});
+
+// 15. Tiny fill -> "<1%", never a misleading "0%".
+await check("tiny fill -> ctx <1%", () => {
+	const A = mkUsage({ i: 5, o: 5, cost: 0.01 });
+	const entries: Entry[] = [
+		{ type: "message", timestamp: iso(T0), message: { role: "user" } },
+		{ type: "message", timestamp: iso(T0 + 900), message: { role: "assistant", usage: A } },
+	];
+	const { setFooterCalls } = makeEnv(entries, { window: 1000 });
+	const [l1] = renderLines(setFooterCalls, 100);
+	assert.strictEqual(l1, "last  ↑5 ctx <1% ↓5 $0.010");
 });
 
 console.log(`\n${passed} checks passed`);
