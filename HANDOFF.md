@@ -1,97 +1,117 @@
-# HANDOFF — v0.1.0 shipped on GitHub and installed in user's pi; all green (2026-09-09)
+# HANDOFF — v0.1.0 published; two footer fixes landed locally, unpushed (2026-09-09)
 
-You are walking into a finished, published, single-commit pi extension package: a
-two-line token/cost/time footer (`last` = most recent response, `total` = session
-cumulative) that replaces pi's cryptic built-in footer. It is public on GitHub,
-installed in the user's pi from the git source, and the user has seen it render.
-Nothing is broken; the only open item is an optional `npm publish` that waits on
-the user.
+You are walking into a published pi extension package — a two-line token/cost/time
+footer (`last` = most recent response, `total` = session cumulative) that replaces pi's
+cryptic built-in footer. Two small fixes were made this session and are committed locally
+but **NOT pushed**, so the user's live git-installed pi does not show them yet. The main
+open item is pushing those fixes (needs user go-ahead); `npm publish` and a live `(sub)`
+check remain queued from before.
 
 ## Where we are
 
-- **Done + verified (2026-09-09):**
-  - Built the extension + 12-check render test + typecheck + docs, commit `642fb19`
-    (the only commit). Evidence: `test/mock-footer.test.ts` (12 checks, run green;
-    RED-confirmed twice this session) and `VERIFIED.md` (live TUI runs with real
-    output: fresh session, seeded session with cross-checked numbers, installed
-    copy).
-  - Published: `gh repo create drg407/pi-token-footer --public --source . --push`
-    — https://github.com/drg407/pi-token-footer (user-approved).
-  - Installed in user's pi: `pi install git:github.com/drg407/pi-token-footer`
-    (replaced an earlier dev-path install); verified rendering from the installed
-    copy — `VERIFIED.md` §4.
-  - Name availability: `pi-token-footer` free on npm and pi.dev catalog (checked
-    2026-09-09 — `VERIFIED.md` §1).
-- **Unpushed:** none — `git log origin/main..HEAD --oneline` is empty.
+- **Done + verified this session (2026-09-09):**
+  - `6ec7f21` — space after the `⏱` clock glyph on both lines (`⏱ 3.2s`, was `⏱3.2s`).
+  - `c00bc67` — `last`-line `⚡` is now **output-only generation speed** (`out ÷ duration`),
+    not `(in+out)/duration`. The old formula counted prompt tokens (≈93–98% of "in" is
+    cache-read) as generated throughput and read ~30–75× too high (real session this
+    session: showed ~2,000 tok/s while actual generation was ~66 tok/s). `total`-line `⚡`
+    is unchanged (`(in+out)/session age`). Verified against the live session JSONL (read-only
+    recompute) and the mock test.
+  - `6b37d28` — made the README + src-header example's `last`-line rate consistent with the
+    new formula (254, was 660).
+  - Evidence: `test/mock-footer.test.ts` (12 checks, green this session) + `npx tsc --noEmit`
+    (0 errors). Real-session numbers in the gotchas below.
+- **Unpushed (4):** `a8338a0` (prior HANDOFF — was never pushed), `6ec7f21`, `c00bc67`,
+  `6b37d28`. origin/main = `642fb19` (the v0.1.0 tag). The prior handoff's "unpushed: none"
+  was stale.
 - **Queued:**
-  1. `npm publish` of `pi-token-footer@0.1.0` — **decider: the user** (they said
-     "optional later… say the word"). Artifact: npm package `pi-token-footer`.
+  1. **Push the 4 unpushed commits** — **decider: the user** (no push without explicit
+     go-ahead). Artifact: GitHub `drg407/pi-token-footer` main → HEAD. This is what makes the
+     two fixes visible to the user's live pi (after a pi pull — see gotcha).
+  2. **npm publish** `pi-token-footer` — **decider: the user** (optional, "say the word").
+     Publish as **0.1.1** — the two fixes postdate the `0.1.0` tag `642fb19`, so bump
+     `version` in package.json first.
 
 ## Next work (candidates in readiness order)
 
-- **npm publish** — trigger: user gives go-ahead. Steps: `npm login` (if needed),
-  `npm publish` from repo root; then `pi install npm:pi-token-footer` works for
-  others and the package appears on the pi.dev catalog.
-- **Verify `(sub)` marker on a live subscription** — trigger: user logs in with
-  Claude Pro/Max or Codex (ChatGPT Plus/Pro) via `/login`. Re-run the capture
-  technique from `VERIFIED.md` §3 in a session with ≥1 response; confirm `$… (sub)`
-  on the total line. (Mock-verified only so far — `VERIFIED.md` "Not yet verified".)
+- **Push** — trigger: user go-ahead. `git push origin main`. Then the user's live footer
+  updates only after pi re-pulls the git install (see gotcha). After push, verify the new
+  format renders on a live session (space + generation-speed tok/s).
+- **npm publish** — trigger: user go-ahead. `npm version patch` (→0.1.1), `npm publish`.
+  Then `pi install npm:pi-token-footer` works and it appears on the pi.dev catalog.
+- **Verify `(sub)` marker live** — trigger: user logs in with Claude Pro/Max or Codex
+  (ChatGPT Plus/Pro) via `/login`. Re-run the capture technique (VERIFIED.md §3) with ≥1
+  response; confirm `$… (sub)` on the total line. (Mock-verified only so far.)
 
 ## Most recent commits
 
 | Commit | What | Change (one line) | Evidence |
 |--------|------|-------------------|----------|
-| `642fb19` | v0.1.0 (2026-09-09) | Extension, 12-check render test, package.json (`type: module`, pi manifest → `./src/index.ts`, optional peers), README, LICENSE | `test/mock-footer.test.ts` 12/12 + `VERIFIED.md` §2–4 |
+| `6b37d28` | docs (2026-09-09) | Last-line example rate 660→254 to match output-only formula | mock 12/12 |
+| `c00bc67` | footer (2026-09-09) | `last` `⚡` → output-only (out/duration); `total` unchanged | mock 12/12 + live-session recompute |
+| `6ec7f21` | footer (2026-09-09) | Space after `⏱` glyph on both lines | mock 12/12 |
+| `a8338a0` | HANDOFF (2026-09-09) | Prior handoff (v0.1.0 shipped) — unpushed | — |
+| `642fb19` | v0.1.0 (= origin/main) | Initial package: extension + 12-check test + docs | VERIFIED.md §2–4 |
 
 ## Standing rules (outlived the last plan — still in force)
 
-- **No push without explicit user go-ahead.** (This repo was pushed once, with
-  explicit approval; the rule still applies to every future push.)
-- **pi-injection-guard blocks ALL `rm` in bash** (even single files) — it is the
-  user's own installed extension. Relocate test artifacts with `mv`, never `rm`.
+- **No push without explicit user go-ahead.** (Repo was pushed once with approval; still
+  applies.)
+- **pi-injection-guard blocks ALL `rm` in bash** (even single files) — the user's own
+  installed extension. Relocate test artifacts with `mv`, never `rm`.
 - **pi's TUI never exits on stdin EOF** — any live-TUI capture must be bounded
-  (`( { sleep N; } | script -q cap.txt pi … ) &` + `sleep` + `kill $BGPID`),
-  never a blocking pipe.
-- **`pkill -f <pattern>` self-matches your own shell's cmdline** — use `pkill -x`
-  or build the pattern from split string fragments.
-- One decider per queued item; state claims are re-derived in-turn, never
-  inherited from this file.
+  (`{ sleep N; } | script -q cap.txt pi …` + `sleep` + `kill $BGPID`), never a blocking pipe.
+- **`pkill -f <pattern>` self-matches your own shell's cmdline** — use `pkill -x` or
+  split-fragment patterns.
+- One decider per queued item; state claims are re-derived in-turn, never inherited from
+  this file.
 
 ## Environment gotchas (durable, verified by repro)
 
-- **Session entry timestamps are ISO STRINGS** (`SessionEntryBase.timestamp:
-  string`), not Unix-ms numbers — even though `AssistantMessage.timestamp` is a
-  number. Scar: first version's `Number()` coercion turned every real timestamp
-  into NaN and silently dropped the `⏱`/`⚡` columns; mock tests with number
-  timestamps stayed green the whole time. Fix: `Date.parse` for strings
-  (`tsMs()` in `src/index.ts`); tests now seed ISO strings to stay faithful.
+- **`(in+out)/duration` for the `last`-line `⚡` is a misleading "tok/s".** It counts
+  prompt tokens (mostly cache-read, re-sent each turn but not *generated*) as throughput.
+  Real session 2026-09-09: last response in=27,428 (27,058 cache-read, 370 fresh),
+  out=931, window 14.1 s → old formula ≈2,014 tok/s vs actual output speed 66 tok/s. This is
+  why the fix is output-only on the `last` line. Repro: an inline `node -e` over
+  `~/.pi/agent/sessions/<cwd-hash>/<latest>.jsonl` that sums each assistant entry's
+  input/cacheRead/cacheWrite/output and prints both `(in+out)/dur` and `out/dur`.
+- **Session entry timestamps are ISO STRINGS** (`SessionEntryBase.timestamp: string`), not
+  Unix-ms numbers — even though `AssistantMessage.timestamp` is a number. Scar: the first
+  version's `Number()` coercion turned every real timestamp into NaN and silently dropped
+  the `⏱`/`⚡` columns while number-timestamp mock tests stayed green. Fix: `Date.parse` in
+  `tsMs()`; tests seed ISO strings to stay faithful.
 - **Live-TUI capture without tmux** (no tmux on this machine):
   `{ sleep 14; } | script -q cap.txt pi …` from the target cwd, then
   `perl -pe 's/\e\[[0-9;?]*[a-zA-Z]//g; …'` to strip ANSI, `grep -E "^last|^total"`.
-  Proven in `VERIFIED.md` §2–3.
-- **User's default pi model is local** (`llama-server` host, `qwen-q4`) — no
-  catalog pricing, so the `$` column does not render in their normal sessions.
-  Not a bug.
-- pi API surface here is pinned to **pi 0.85.1** (`setFooter` factory,
-  `session_start`/`message_end` events, `ctx.sessionManager.getEntries()`,
-  `Usage`/`ModelRegistry` types). A pi upgrade is the thing most likely to break
-  the package.
+  (Proven in VERIFIED.md §2–3.)
+- **The user's default pi model is local** (`llama-server`, `qwen-q4`) — no catalog
+  pricing, so the `$` column does not render in their normal sessions. Not a bug.
+- **pi API surface here is pinned to pi 0.85.1** (`setFooter` factory, `session_start`/
+  `message_end` events, `sessionManager.getEntries()`, `Usage`/`ModelRegistry` types). A pi
+  upgrade is the most likely thing to break the package.
+- **The live pi install is a git clone** at `~/.pi/agent/git/github.com/drg407/pi-token-footer`
+  — it only reflects new commits after the user **pushes AND pi pulls/updates** that install.
+  So after `git push`, the user must re-run pi / pull for the footer to actually change.
 
 ## Test surface (state at handoff)
 
-- `node --experimental-strip-types test/mock-footer.test.ts` → **12 checks**
-  (last actual run 2026-09-09: all pass; suite went RED this session against a
-  +7-token bug and against `Number()` timestamp coercion — it can fail).
+- `node --experimental-strip-types test/mock-footer.test.ts` → **12 checks** (last actual run
+  2026-09-09: all pass after the tok/s change; the single-response assertion now expects
+  `⚡12.5 tok/s` = 40 out / 3.2 s).
 - `npx tsc --noEmit` → 0 errors (last run 2026-09-09).
-- Re-run: `npm install && npm run typecheck && node --experimental-strip-types test/mock-footer.test.ts`
+- Re-run: `node --experimental-strip-types test/mock-footer.test.ts && npx tsc --noEmit`
   (devDeps include the pi packages; runtime peers resolve from the host pi install).
 
 ## Session-start checklist
 
-1. `git status --short && git log origin/main..HEAD --oneline` — expect: both
-   empty (clean tree, nothing unpushed).
+1. `git status --short && git log origin/main..HEAD --oneline` — expect: clean tree +
+   **5** unpushed (this `HANDOFF` commit on top of `6b37d28`, `c00bc67`, `6ec7f21`,
+   `a8338a0`); origin/main = `642fb19`. The substantive ones are the two fixes
+   (`c00bc67`, `6ec7f21`), the docs (`6b37d28`), and the prior unpushed handoff
+   (`a8338a0`).
 2. `node --experimental-strip-types test/mock-footer.test.ts` — expect final line:
    `12 checks passed`.
-3. `pi list | grep -A1 token-footer` — expect:
-   `git:github.com/drg407/pi-token-footer` + a path under
-   `~/.pi/agent/git/github.com/drg407/pi-token-footer`.
+3. `pi list | grep -A1 token-footer` — expect: `git:github.com/drg407/pi-token-footer` + a
+   path under `~/.pi/agent/git/github.com/drg407/pi-token-footer`.
+4. Ask the user whether to push the 4 unpushed commits (that gates the live pi showing the
+   new footer).
