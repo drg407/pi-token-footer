@@ -19,7 +19,7 @@ This footer shows the same data (plus per-response detail) in words:
 | `$` | Cost in USD, computed by pi from its model-catalog pricing. **Never invented by this extension.** |
 | `(sub)` | The provider is an OAuth subscription (e.g. Claude Pro/Max, Codex via ChatGPT Plus/Pro). The `$` figure is a catalog-price *estimate*, not your bill |
 | `⏱` | Elapsed — response duration on the `last` line, session age on the `total` line |
-| `⚡` | Throughput: (in + out) ÷ elapsed — a session/response average, **not** live stream speed |
+| `⚡` | `last`: output ÷ response duration — generation speed (how fast the model produces text, ~30–100 tok/s). `total`: (in + out) ÷ session age — average throughput; inflated by prompt/cache tokens, so don't compare it to the `last` line |
 
 The bottom line also keeps the working directory, git branch, session name, and model
 so replacing the built-in footer loses no information.

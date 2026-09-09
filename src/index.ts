@@ -14,7 +14,10 @@
  *           OAuth subscription provider (e.g. Claude Pro/Max, Codex via ChatGPT
  *           Plus/Pro) — the figure is a catalog-price estimate, not your bill.
  * - ⏱     : elapsed (last: response duration; total: since session start).
- * - ⚡     : (in + out) ÷ elapsed — throughput, not live stream speed.
+ * - ⚡     : last: output ÷ response duration (generation speed, how fast the model
+ *           produces text, ~30–100 tok/s); total: (in + out) ÷ session age (avg
+ *           throughput — inflated by prompt/cache tokens, so don't compare it to the
+ *           last line's generation speed).
  *
  * /token-footer toggles this footer; the built-in footer is restored when off.
  * If a glyph shows as a box in your terminal font, change it in GLYPHS below.
@@ -133,7 +136,9 @@ export default function (pi: ExtensionAPI) {
 		const parts = [`↑${fmtInt(inOf(last.usage))}`, `↓${fmtInt(outOf(last.usage))}`];
 		if (last.durationMs >= 1000) {
 			parts.push(`${GLYPHS.time} ${fmtElapsed(last.durationMs)}`);
-			const rate = ((inOf(last.usage) + outOf(last.usage)) / last.durationMs) * 1000;
+			// Generation speed: output tokens ÷ response window (not in+out — that counts
+			// prompt/cache tokens as if they were generated and reads ~30–75× too high).
+			const rate = (outOf(last.usage) / last.durationMs) * 1000;
 			parts.push(`${GLYPHS.rate}${fmtRate(rate)}`);
 		}
 		const cost = costOf(last.usage);
