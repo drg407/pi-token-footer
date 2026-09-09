@@ -1,0 +1,79 @@
+# VERIFIED — environment-dependent runs (not covered by the test suite)
+
+The test suite (`test/mock-footer.test.ts`) covers render logic against mock data.
+Live pi-TUI behavior depends on the installed pi, terminal, and auth state, so it
+is recorded here: command, real output, date.
+
+## 1. Package name availability — 2026-09-09
+
+```
+$ npm view pi-token-footer name version
+npm error code E404   # name free
+$ npm view @drg407/pi-token-footer name
+npm error code E404   # scoped variant also free
+$ curl -s -o /dev/null -w "%{http_code}" https://pi.dev/packages/pi-token-footer
+404                   # not in pi.dev catalog (catalog = published-to-npm)
+```
+
+## 2. Live TUI, fresh session (no responses yet) — 2026-09-09
+
+Command (from `/tmp/pi-footer-test`):
+
+```
+{ sleep 12; } | script -q capture.txt pi
+```
+
+Footer lines after ANSI-strip (terminal 200x50, default model `qwen-q4` local llama-server):
+
+```
+last  –
+total ↑0 ↓0                                  /private/tmp/pi-footer-test qwen-q4
+```
+
+## 3. Live TUI, seeded session with a completed response — 2026-09-09
+
+Seeded a real session file (`type:session` v3 header + user + assistant entry;
+assistant usage: input 100, output 40, cacheRead 500, cacheWrite 50, cost.total 0.0039,
+response 3.2 s after the user message). Command:
+
+```
+{ sleep 14; } | script -q capture3.txt pi --session ~/.pi/agent/sessions/--private-tmp-pi-footer-test--/1700000000000_seeded0.jsonl
+```
+
+Footer lines after ANSI-strip:
+
+```
+last  ↑650 ↓40 ⏱3.2s ⚡214 tok/s $0.0039
+total ↑650 ↓40 $0.0039 ⏱11m 8s ⚡1.0 tok/s   /private/tmp/pi-footer-test qwen-q4
+```
+
+Cross-check (independent of the extension): in = 100+500+50 = 650 ✓; out = 40 ✓;
+cost 0.0039 ✓; 690 tokens / ~11 min ≈ 1.0 tok/s ✓. The `⚡214` vs 215.6 expected is
+ms-level drift between the two `Date.now()` calls that seeded the timestamps —
+arithmetic verified exactly in mock check 2 (deterministic timestamps).
+
+## 4. Installed-from-git copy renders — 2026-09-09
+
+```
+$ pi remove ../../Developer/pi/pi-token-footer
+Removed ../../Developer/pi/pi-token-footer
+$ pi install git:github.com/drg407/pi-token-footer
+Installed git:github.com/drg407/pi-token-footer        # npm install ran: 0 vulnerabilities
+$ pi list | grep -A1 token-footer
+  git:github.com/drg407/pi-token-footer
+    /Users/david.guevara/.pi/agent/git/github.com/drg407/pi-token-footer
+```
+
+Live TUI on the installed copy (fresh session, same capture technique as #2) rendered:
+
+```
+last  –
+total ↑0 ↓0                                  /private/tmp/pi-footer-test qwen-q4
+```
+
+## Not yet verified (becomes work when the condition holds)
+
+- **`(sub)` marker + `$` on a real subscription provider** — local `qwen-q4` has no
+  catalog pricing, so the cost column has never rendered with live data. Trigger:
+  user logs in with Claude Pro/Max or Codex (ChatGPT Plus/Pro) via `/login`, then
+  re-run the capture technique from #2 in a session with at least one response.
