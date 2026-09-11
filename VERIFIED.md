@@ -115,5 +115,6 @@ total ↑650 ↓40 $0.0039
   declarations (TS2688 'node', then TS2307/TS7006 on the symlinked
   @earendil-works packages) — proven pre-existing: the stashed (unmodified)
   code fails with MORE errors. Runtime execution is the verification.
-- NOT yet verified: the third line in a real TUI (needs a session where an
-  extension has set a status, e.g. `pi --model deepseek/deepseek-v4-pro`).
+- Third line in a real TUI: **verified 2026-09-11** — user's TUI screenshot
+  (`pi --model deepseek/deepseek-v4-pro`) shows the footer's third line
+  `deepseek: off-peak` plus the notifier's visible `Warning: ✅ Off-Peak Hours`.
