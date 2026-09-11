@@ -1,6 +1,6 @@
 {
 	"name": "pi-token-footer",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Plain-language two-line token/cost/time footer for the pi coding agent: per-response (last) and session (total) tokens in/out, cost, duration, and throughput.",
 	"keywords": [
 		"pi-package",

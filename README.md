@@ -1,6 +1,6 @@
 # pi-token-footer
 
-A plain-language, two-line token/cost/time footer for the [pi coding agent](https://pi.dev).
+A plain-language token/cost/time footer for the [pi coding agent](https://pi.dev) — two lines, plus a third when extensions set footer statuses.
 
 ```
 last  ↑12,894 ↓812 ⏱ 3.2s ⚡254 tok/s $0.0021 ctx 6%
@@ -24,6 +24,12 @@ This footer shows the same data (plus per-response detail) in words:
 
 The bottom line also keeps the working directory, git branch, session name, and model
 so replacing the built-in footer loses no information.
+
+Extensions' footer statuses (e.g. [pi-deepseek-peak-notifier](https://github.com/drg407/pi-deepseek-peak-notifier)'s
+`deepseek: off-peak` / `\u26a0\ufe0f deepseek: PEAK (2\u00d7)`) render on a third dim line — the same
+final-line behavior as pi's built-in footer (keys alphabetical, values only,
+truncated with a dim ellipsis) — so replacing the footer no longer silently
+hides other extensions' indicators. (0.1.1, 2026-09-11.)
 
 ## Install
 

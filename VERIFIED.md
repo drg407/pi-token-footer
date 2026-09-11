@@ -103,3 +103,17 @@ total ↑650 ↓40 $0.0039
   catalog pricing, so the cost column has never rendered with live data. Trigger:
   user logs in with Claude Pro/Max or Codex (ChatGPT Plus/Pro) via `/login`, then
   re-run the capture technique from #2 in a session with at least one response.
+
+## 2026-09-11 — extension status third line (v0.1.1)
+
+- Runtime suite: `node --experimental-strip-types test/mock-footer.test.ts` →
+  **19/19 ok** (was 15; +4 status-line checks: sorted third line, hostile
+  non-string/control-char values, narrow-width truncation, empty value).
+- RED first: check 16 went red against the unmodified source
+  (`expected 3 lines … 2 !== 3`), green after the fix.
+- `npm run typecheck` is blocked in this checkout by missing peer type
+  declarations (TS2688 'node', then TS2307/TS7006 on the symlinked
+  @earendil-works packages) — proven pre-existing: the stashed (unmodified)
+  code fails with MORE errors. Runtime execution is the verification.
+- NOT yet verified: the third line in a real TUI (needs a session where an
+  extension has set a status, e.g. `pi --model deepseek/deepseek-v4-pro`).

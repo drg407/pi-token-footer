@@ -76,14 +76,18 @@ function makeEnv(entries: Entry[], opts: { oauth?: boolean; sub?: boolean; model
 	return { setFooterCalls, commands, ctx, handlers };
 }
 
-function renderLines(setFooterCalls: Array<unknown>, width: number): string[] {
+function renderLines(setFooterCalls: Array<unknown>, width: number, statuses?: Map<string, string>): string[] {
 	const f = setFooterCalls[setFooterCalls.length - 1] as (
 		tui: { requestRender(): void },
 		theme: { fg: (s: string, t: string) => string },
-		data: { getGitBranch(): string; onBranchChange(cb: () => void): () => void },
+		data: { getGitBranch(): string; onBranchChange(cb: () => void): () => void; getExtensionStatuses(): Map<string, string> },
 	) => { dispose(): void; invalidate(): void; render(w: number): string[] };
 	assert.ok(typeof f === "function", "setFooter called with a factory");
-	const comp = f({ requestRender: () => {} }, { fg: (_s, t) => t }, { getGitBranch: () => "main", onBranchChange: () => () => {} });
+	const comp = f(
+		{ requestRender: () => {} },
+		{ fg: (_s, t) => t },
+		{ getGitBranch: () => "main", onBranchChange: () => () => {}, getExtensionStatuses: () => statuses ?? new Map() },
+	);
 	return comp.render(width);
 }
 
@@ -293,6 +297,47 @@ await check("tiny fill -> ctx <1%", () => {
 	const { setFooterCalls } = makeEnv(entries, { window: 1000 });
 	const [l1] = renderLines(setFooterCalls, 100);
 	assert.strictEqual(l1, "last  ↑5 ↓5 $0.010 ctx <1%");
+});
+
+// 16. Extension statuses (e.g. deepseek-peak-notifier) -> third line, keys sorted.
+await check("extension statuses -> third line, sorted by key", () => {
+	const { setFooterCalls } = makeEnv([]);
+	const statuses = new Map<string, string>([
+		["deepseek-peak", "deepseek: off-peak"],
+		["aaa", "alpha"],
+	]);
+	const lines = renderLines(setFooterCalls, 100, statuses);
+	assert.strictEqual(lines.length, 3, `expected 3 lines: ${JSON.stringify(lines)}`);
+	assert.strictEqual(lines[2], "alpha deepseek: off-peak", `got: ${lines[2]}`);
+});
+
+// 17. Hostile status values: non-string + control chars -> sanitized, no crash.
+await check("hostile status values -> sanitized, no crash", () => {
+	const { setFooterCalls } = makeEnv([]);
+	const statuses = new Map<string, unknown>([["a", 42], ["b", "evil\nnewline"]]);
+	const lines = renderLines(setFooterCalls, 100, statuses as Map<string, string>);
+	assert.strictEqual(lines.length, 3, `expected 3 lines: ${JSON.stringify(lines)}`);
+	assert.ok(!lines[2].includes("\n"), `control char survived: ${JSON.stringify(lines[2])}`);
+	assert.ok(lines[2].includes("42"), `non-string value stringified: ${JSON.stringify(lines[2])}`);
+	assert.ok(lines[2].includes("evilnewline"), `stripped chars joined: ${JSON.stringify(lines[2])}`);
+});
+
+// 18. Status line + narrow width -> truncated, fits.
+await check("status line, narrow width (20) -> truncated, fits", () => {
+	const { setFooterCalls } = makeEnv([]);
+	const statuses = new Map<string, string>([["deepseek-peak", "deepseek: off-peak and a bit more"]]);
+	const lines = renderLines(setFooterCalls, 20, statuses);
+	assert.strictEqual(lines.length, 3, `expected 3 lines: ${JSON.stringify(lines)}`);
+	for (const line of lines) assert.ok(visibleWidth(line) <= 20, `line too wide: "${line}"`);
+});
+
+// 19. Empty-string status value -> no crash, key never printed.
+await check("empty status value -> no crash, no key text", () => {
+	const { setFooterCalls } = makeEnv([]);
+	const statuses = new Map<string, string>([["somesecret", ""]]);
+	const lines = renderLines(setFooterCalls, 100, statuses);
+	assert.strictEqual(lines.length, 3, `expected 3 lines: ${JSON.stringify(lines)}`);
+	assert.ok(!lines[2].includes("somesecret"), `key must not be printed: ${JSON.stringify(lines[2])}`);
 });
 
 console.log(`\n${passed} checks passed`);

@@ -197,7 +197,20 @@ export default function (pi: ExtensionAPI) {
 					const totals = theme.fg("dim", totalLine(ctx));
 					const identity = theme.fg("dim", left);
 					const pad = " ".repeat(Math.max(1, width - visibleWidth(totals) - visibleWidth(identity)));
-					return [truncateToWidth(l1, width), truncateToWidth(totals + pad + identity, width)];
+					const lines = [truncateToWidth(l1, width), truncateToWidth(totals + pad + identity, width)];
+					// Extension statuses (e.g. deepseek-peak-notifier): pi's built-in footer
+					// renders them on a final dim line — keep that when replacing the footer.
+					// Keys alphabetical, one line, values only. Status text is other
+					// extensions' input: stringify + strip control chars before printing.
+					const statuses = footerData.getExtensionStatuses();
+					if (statuses.size > 0) {
+						const statusLine = Array.from(statuses.entries())
+							.sort(([a], [b]) => a.localeCompare(b))
+							.map(([, text]) => String(text).replace(/[\u0000-\u001f\u007f]/g, ""))
+							.join(" ");
+						lines.push(truncateToWidth(statusLine, width, theme.fg("dim", "...")));
+					}
+					return lines;
 				},
 			};
 		});
