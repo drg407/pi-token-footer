@@ -118,3 +118,51 @@ total ↑650 ↓40 $0.0039
 - Third line in a real TUI: **verified 2026-09-11** — user's TUI screenshot
   (`pi --model deepseek/deepseek-v4-pro`) shows the footer's third line
   `deepseek: off-peak` plus the notifier's visible `Warning: ✅ Off-Peak Hours`.
+
+## 6. Recorded `usage` entries are counted — 2026-12-04
+
+pi 1.8.0 added `type:"usage"` session entries (written with `pi.appendUsage()`): spend that is
+**not** an assistant message — a subagent leg (children run `--no-session`, so their tokens lived
+nowhere) or pi's own cache warm. The `total` line now sums them.
+
+```
+$ node --experimental-strip-types test/mock-footer.test.ts
+ok   subagent usage entry -> total only, exact sum
+ok   unknown-kind usage entry (cache_warm) -> counts in total
+ok   usage entry without usage field -> contributes 0
+ok   usage entry with non-numeric fields -> totals stay exact
+ok   all-zero usage entry -> ↑0 ↓0, no cost segment
+
+24 checks passed
+```
+
+RED + mutation proof (rule: a check that never went RED proves nothing):
+
+- branch absent (original code): `total ↑650 ↓40 $0.0039` where `↑6,490 ↓252 $0.0083` is expected —
+  the recorded leg was ignored;
+- branch present, numeric coercion removed: `total ↑NaN` from the junk-entry check (an entry's
+  fields come from another process, so `inOf` was concatenating strings).
+
+The input is real, not mocked. A live 1.8.0 session (`/tmp/pi-usage-e2e`, local rig, strata-flash)
+recorded a `scout` subagent leg through the patched subagent extension:
+
+```
+$ grep '"type":"usage"' ~/.pi/agent/sessions/--private-tmp-pi-usage-e2e--/2026-12-04T03-33-20-093Z_*.jsonl
+{"type":"usage","id":"2c26c370",...,"kind":"subagent","provider":"llamacpp",
+ "model":"qwen3.8-flash-next-nvfp4-nvfp4","usage":{"input":2400,"output":17,"cacheRead":0,
+ "cacheWrite":0,"totalTokens":2417,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},
+ "note":"scout"}
+```
+
+pi's own per-model breakdown (`dist/core/usage-totals.js getUsageCostBreakdown`, the code behind
+`/session`) counts it: one row `llamacpp/qwen3.8-flash-next-nvfp4-nvfp4`, 26,266 tokens = the
+parent's own turns plus this leg.
+
+Environment notes:
+
+- `node_modules/@earendil-works/{pi-ai,pi-coding-agent,pi-tui}` were dangling symlinks into an
+  uninstalled nvm prefix (`v22.22.2`), so **this suite could not run at all** before 2026-12-04.
+  Re-pointed at the managed release actually running on this machine:
+  `ln -sfn ~/.pi/agent/install/releases/1.8.0/node_modules/@earendil-works/<m> node_modules/@earendil-works/<m>`
+- `npm run typecheck` still cannot run: `tsc` is absent (`typescript` is not installed in this
+  checkout — the same pre-existing block noted in the v0.1.1 commit). Types were not checked.

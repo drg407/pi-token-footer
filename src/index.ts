@@ -8,7 +8,9 @@
  * - last  : the most recent response only (tokens, context fill, cost, how long it
  *           took, generation speed).
  * - total : session cumulative (all responses, including compaction/branch-summary
- *           and tool-reported usage — same accounting as pi's built-in footer).
+ *           and tool-reported usage, plus recorded `usage` entries — a subagent leg's
+ *           spend or a cache warm, neither of which is an assistant message). Same
+ *           accounting as pi's built-in footer.
  * - ↑ in  : prompt tokens sent to the model (fresh input + cache-read + cache-write).
  * - ctx   : last line only — current context fill: the last request's prompt tokens
  *           as a % of the model's context window. This is the number to watch for
@@ -56,11 +58,15 @@ const tsMs = (v: number | string): number | undefined => {
 
 const USAGE_KEYS = ["input", "output", "cacheRead", "cacheWrite"] as const;
 
+/** Entry usage is data written by other code (recorded usage entries, older pi): coerce, never concatenate. */
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
 /** All prompt tokens sent to the model (fresh input + cached portions). */
-const inOf = (usage: Usage): number => (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
+const inOf = (usage: Usage): number => num(usage.input) + num(usage.cacheRead) + num(usage.cacheWrite);
 /** Tokens the model generated (reasoning tokens are a subset of output). */
-const outOf = (usage: Usage): number => usage.output ?? 0;
-const costOf = (usage: Usage): number => usage.cost?.total ?? 0;
+const outOf = (usage: Usage): number => num(usage.output);
+/** Only pi's own `cost` object shape is trusted; a malformed cost contributes 0. */
+const costOf = (usage: Usage): number => (usage.cost && typeof usage.cost === "object" ? num(usage.cost.total) : 0);
 
 const fmtInt = (n: number): string => Math.round(n).toLocaleString("en-US");
 
@@ -97,7 +103,13 @@ export default function (pi: ExtensionAPI) {
 					tokensOut += outOf(usage);
 					cost += costOf(usage);
 				}
-			} else if ((entry.type === "branch_summary" || entry.type === "compaction") && entry.usage) {
+			} else if (
+				(entry.type === "branch_summary" || entry.type === "compaction" || entry.type === "usage") && entry.usage
+			) {
+				// "usage" entries are recorded usage that is not an assistant message: a subagent
+				// leg (pi.appendUsage) or pi's own cache warm. Unknown `kind` values count as
+				// normal usage, per the session-format spec.
+
 				tokensIn += inOf(entry.usage);
 				tokensOut += outOf(entry.usage);
 				cost += costOf(entry.usage);

@@ -13,7 +13,7 @@ This footer shows the same data (plus per-response detail) in words:
 | Symbol | Meaning |
 |--------|---------|
 | `last` | The **most recent response only**: tokens, context fill, cost, how long it took, its speed |
-| `total` | **Session cumulative** across all responses (same accounting as pi's built-in footer: includes compaction/branch-summary and tool-reported usage) |
+| `total` | **Session cumulative** across all responses (same accounting as pi's built-in footer: includes compaction/branch-summary, tool-reported usage, and recorded `usage` entries such as a subagent leg or a cache warm) |
 | `↑` | Tokens **in** — prompt tokens sent to the model (fresh input + cache-read + cache-write) |
 | `ctx` | `last` line only — **current context fill**: the last request's prompt tokens as a % of the model's context window. This is the number to watch for when to hand off / start a new session. Hidden when the model has no known window or there are no prompt tokens yet |
 | `↓` | Tokens **out** — tokens the model generated (includes reasoning tokens) |
@@ -104,7 +104,11 @@ Summed over **all** session entries, mirroring pi's built-in accounting:
 - `message` entries with role `assistant` **or** `toolResult` that carry usage,
   plus
 - `branch_summary` and `compaction` entries, which carry their own `usage` for
-  the summarization request.
+  the summarization request, plus
+- `usage` entries (pi 1.8.0 `pi.appendUsage`): spend that is not an assistant
+  message — a subagent leg recorded by the subagent extension, or pi's own cache
+  warm. Any `kind` counts; a malformed entry contributes 0 rather than poisoning
+  the sums.
 
 `↑` and `↓` are those sums; `$` is the sum of per-request `cost.total`, with
 `(sub)` appended when the current model uses OAuth and the provider is marked

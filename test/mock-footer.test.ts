@@ -340,4 +340,123 @@ await check("empty status value -> no crash, no key text", () => {
 	assert.ok(!lines[2].includes("somesecret"), `key must not be printed: ${JSON.stringify(lines[2])}`);
 });
 
+// --- Recorded usage entries (pi 1.8.0 `type:"usage"` / pi.appendUsage) -----------------
+// A `usage` entry is usage that is NOT an assistant message: a subagent leg recorded by the
+// subagent extension, or pi's own cache warm. Values here come from the pi 1.8.0 UsageEntry
+// doc sample shape (kind/provider/model + full Usage incl. totalTokens + object cost), which
+// is a different source than this file's mkUsage constants.
+
+type UsageEntryLike = {
+	type: "usage";
+	timestamp: string;
+	kind: string;
+	provider: string;
+	model: string;
+	usage?: unknown;
+	note?: string;
+};
+
+// A subagent leg: 1731+4096+13 = 5840 prompt tokens, 212 generated, $0.004375.
+const SUBAGENT_ENTRY: UsageEntryLike = {
+	type: "usage",
+	timestamp: iso(T0 + 5000),
+	kind: "subagent",
+	provider: "openai-codex",
+	model: "gpt-5.6-luna",
+	usage: {
+		input: 1731,
+		output: 212,
+		cacheRead: 4096,
+		cacheWrite: 13,
+		totalTokens: 6052,
+		cost: { input: 0.001, output: 0.002, cacheRead: 0.001125, cacheWrite: 0.00025, total: 0.004375 },
+	},
+};
+
+// 20. Subagent usage entry counts in total only; the last line stays assistant-only.
+await check("subagent usage entry -> total only, exact sum", () => {
+	const A = mkUsage({ i: 100, o: 40, cr: 500, cw: 50, cost: 0.0039 }); // in=650
+	const entries = [
+		{ type: "message", timestamp: iso(T0), message: { role: "user" } },
+		{ type: "message", timestamp: iso(T0 + 3200), message: { role: "assistant", usage: A } },
+		SUBAGENT_ENTRY,
+	] as unknown as Entry[];
+	const { setFooterCalls } = makeEnv(entries);
+	const [l1, l2] = renderLines(setFooterCalls, 120);
+	assert.strictEqual(l1, "last  ↑650 ↓40 ⏱ 3.2s ⚡12.5 tok/s $0.0039", `last must ignore recorded usage: ${l1}`);
+	// 650+5840=6,490 in; 40+212=252 out; 0.0039+0.004375=0.008275 -> $0.0083
+	assert.ok(l2.startsWith("total ↑6,490 ↓252 $0.0083"), `got: ${l2}`);
+});
+
+// 21. Unknown `kind` is normal usage, not a reject (pi's own cache_warm).
+await check("unknown-kind usage entry (cache_warm) -> counts in total", () => {
+	const warm: UsageEntryLike = {
+		type: "usage",
+		timestamp: iso(T0 + 1000),
+		kind: "cache_warm",
+		provider: "anthropic",
+		model: "claude-sonnet-4-5",
+		usage: { input: 0, output: 0, cacheRead: 90_000, cacheWrite: 0, totalTokens: 90_000, cost: { input: 0, output: 0, cacheRead: 0.03, cacheWrite: 0, total: 0.03 } },
+	};
+	const entries = [warm] as unknown as Entry[];
+	const { setFooterCalls } = makeEnv(entries);
+	const [l1, l2] = renderLines(setFooterCalls, 120);
+	assert.strictEqual(l1, "last  –", "a recorded entry is never a response");
+	assert.ok(l2.startsWith("total ↑90,000 ↓0 $0.030"), `got: ${l2}`);
+});
+
+// 22. Hostile: usage entry with NO usage field -> contributes 0, no crash.
+await check("usage entry without usage field -> contributes 0", () => {
+	const A = mkUsage({ i: 100, o: 40, cr: 500, cw: 50, cost: 0.0039 });
+	const broken = { type: "usage", timestamp: iso(T0 + 4000), kind: "subagent", provider: "p", model: "m" };
+	const entries = [
+		{ type: "message", timestamp: iso(T0), message: { role: "user" } },
+		{ type: "message", timestamp: iso(T0 + 3200), message: { role: "assistant", usage: A } },
+		broken,
+	] as unknown as Entry[];
+	const { setFooterCalls } = makeEnv(entries);
+	const [, l2] = renderLines(setFooterCalls, 120);
+	assert.ok(l2.startsWith("total ↑650 ↓40 $0.0039"), `got: ${l2}`);
+});
+
+// 23. Hostile: non-numeric token fields must not poison the totals (no string concat, no NaN).
+await check("usage entry with non-numeric fields -> totals stay exact", () => {
+	const A = mkUsage({ i: 100, o: 40, cr: 500, cw: 50, cost: 0.0039 });
+	const junk = {
+		type: "usage",
+		timestamp: iso(T0 + 4000),
+		kind: "subagent",
+		provider: "p",
+		model: "m",
+		usage: { input: "12", output: null, cacheRead: undefined, cacheWrite: {}, totalTokens: "1000", cost: "0.5" },
+	};
+	const entries = [
+		{ type: "message", timestamp: iso(T0), message: { role: "user" } },
+		{ type: "message", timestamp: iso(T0 + 3200), message: { role: "assistant", usage: A } },
+		junk,
+	] as unknown as Entry[];
+	const { setFooterCalls } = makeEnv(entries);
+	const [, l2] = renderLines(setFooterCalls, 120);
+	assert.ok(l2.startsWith("total ↑650 ↓40 $0.0039"), `junk entry corrupted the totals: ${l2}`);
+	assert.ok(!l2.includes("NaN"), `NaN leaked into the footer: ${l2}`);
+});
+
+// 24. Zero-valued usage entry (legitimate) -> 0 contribution, no $ segment.
+await check("all-zero usage entry -> ↑0 ↓0, no cost segment", () => {
+	const zero = {
+		type: "usage",
+		timestamp: iso(T0 + 1000),
+		kind: "subagent",
+		provider: "p",
+		model: "m",
+		usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+	};
+	const entries = [zero] as unknown as Entry[];
+	const { setFooterCalls } = makeEnv(entries);
+	const [l1, l2] = renderLines(setFooterCalls, 120);
+	assert.strictEqual(l1, "last  –");
+	assert.ok(l2.startsWith("total ↑0 ↓0"), `got: ${l2}`);
+	assert.ok(!l2.includes("$"), `zero cost must not print $: ${l2}`);
+});
+
 console.log(`\n${passed} checks passed`);
